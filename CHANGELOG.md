@@ -10,6 +10,39 @@ one-line summaries in the user's language (a line per change; a language without
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## 1.6.0
+
+<!-- update
+level: required
+tr: Güvenlik: bir belge artık kendi klasörünün dışındaki resimleri çıktıya alamaz; zararlı hazırlanmış dosyalar Dilim'i kapatamaz
+tr: Güvenlik: tüm kullanıcılar için kurulumda güncelleme ve kaldırma daha güvenli
+tr: HTML dosyaları Boşluk önizlemesinde sayfa olarak açılır, Kod düğmesi kaynağını gösterir
+tr: Önizlemenin düğmeleri artık ne yaptığını anlatıyor; Ruhsat dilimi çarkın arka yüzünde (Tab)
+tr: Markdown'dan PDF'ye çevirirken "ı" harfinden sonraki boşluk artık kaybolmuyor
+en: Security: a document can no longer pull pictures from outside its own folder into the result, and specially made files can no longer close Dilim
+en: Security: updating and uninstalling a copy installed for all users is safer
+en: HTML files open as a page in the Space preview; the Code button shows their source
+en: The preview's buttons now say what they do; Permit sheets moved to the back of the tools wheel (Tab)
+en: Markdown to PDF no longer loses the space after the letter "ı"
+-->
+
+- **Pictures stay within the document's folder.** An HTML or Markdown file could name any picture on the computer, and the
+  converted file then contained it. Pictures are now taken only from the document's own folder and the folders in it. If
+  a document of yours uses a picture from a folder above (`../picture.png`), put it next to the document.
+- **Specially made files.** Documents, archives, PDFs and pictures that unpack to enormous sizes or nest without end are
+  refused with a message instead of filling the memory or closing Dilim.
+- **Installed for all users.** Setup no longer follows links out of its folder when it deletes files with administrator
+  rights, and the uninstaller no longer runs from a place other programs can write to. Copies installed for one user
+  were not affected.
+- **Signed updates, prepared.** Dilim can check a signature on a new version besides its checksum. It starts with the
+  first version that carries a key.
+- **HTML preview.** Space shows an .html file as the page it is, and **Code** switches to its source and back. The page
+  can't reach the internet until you press **Internet**, and links open in your browser. This uses Microsoft Edge
+  WebView2, which is part of Windows 11; without it Dilim shows its own simpler layout.
+- **Clearer preview buttons.** New icons, names on the ones that need them, and hints that show up sooner.
+- **Permit sheets** is now on the back of the tools wheel (Tab or the mouse wheel).
+- **Fixed:** the space after "ı" was lost in PDFs made from Markdown.
+
 ## 1.5.0
 
 <!-- update

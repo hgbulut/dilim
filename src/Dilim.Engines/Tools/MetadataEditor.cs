@@ -205,6 +205,7 @@ public static class MetadataEditor
 
     private static IReadOnlyList<MetaField> ReadPdf(string file)
     {
+        Pdf.PdfPreflight.Check(file);
         using var document = PdfReader.Open(file, PdfDocumentOpenMode.Import);
         var fields = new List<MetaField>
         {
@@ -222,6 +223,7 @@ public static class MetadataEditor
 
     private static void SavePdf(string file, IReadOnlyList<MetaChange> changes, bool removeAll, string output)
     {
+        Pdf.PdfPreflight.Check(file);
         using var document = PdfReader.Open(file, PdfDocumentOpenMode.Modify);
         var info = document.Info.Elements;
         if (removeAll)

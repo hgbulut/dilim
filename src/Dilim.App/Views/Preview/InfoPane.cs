@@ -110,6 +110,7 @@ internal static class PreviewText
     public static string Problem(Exception problem, ILocalizer loc) => problem switch
     {
         _ when problem.Message.StartsWith("preview.", StringComparison.Ordinal) => loc[problem.Message],
+        Dilim.Core.Conversion.ConversionRefusedException refused => loc[refused.ErrorKey],
         FileNotFoundException or DirectoryNotFoundException => loc["preview.gone"],
         EndOfStreamException => loc["preview.damaged"],
         UnauthorizedAccessException or IOException => loc["preview.no_access"],

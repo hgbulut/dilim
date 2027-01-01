@@ -183,8 +183,9 @@ public sealed partial class CatalogPageViewModel : ObservableObject, IDisposable
         {
             var presets = SelectedMode.Value == PieMode.Actions ? DilimTools.ActionsWith(_store.Settings.CustomActions)
                 : DilimTools.For(formats, HasFiles ? Files.Count : 1, LocalRules.InTurkey(_loc));
-            Front = EntriesOf(presets.Take(6), formats);
-            Back = EntriesOf(presets.Skip(6), formats);
+            var (front, back) = DilimTools.Faces(presets);
+            Front = EntriesOf(front, formats);
+            Back = EntriesOf(back, formats);
         }
         FrontItems = Items(Front);
         BackItems = Items(Back);

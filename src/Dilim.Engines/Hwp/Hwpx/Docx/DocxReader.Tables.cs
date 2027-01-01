@@ -63,7 +63,7 @@ internal sealed partial class DocxReader
             foreach (var tc in tr.Elements().SelectMany(e => e.Name == W + "tc" ? [e] : FlattenCells(e)))
             {
                 var tcPr = tc.Element(W + "tcPr");
-                var span = Math.Max(1, Twips(tcPr?.Element(W + "gridSpan"), "val") ?? 1);
+                var span = Math.Clamp(Twips(tcPr?.Element(W + "gridSpan"), "val") ?? 1, 1, HwpxWriter.MaxTableColumns);
                 var vMerge = tcPr?.Element(W + "vMerge");
                 if (vMerge is not null && Val(vMerge) is not "restart" && mergeOrigin.TryGetValue(column, out var origin))
                 {
@@ -73,7 +73,7 @@ internal sealed partial class DocxReader
                 }
 
                 var cell = new HCell { Column = column, ColSpan = span };
-                ReadBlocks(tc.Elements(), cell.Blocks);
+                ReadNestedBlocks(tc, cell.Blocks);
                 cell.VerticalAlign = Val(tcPr?.Element(W + "vAlign")) switch
                 {
                     "center" => HVerticalAlign.Center,

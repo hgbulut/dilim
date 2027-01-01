@@ -22,6 +22,7 @@
 // rhwp's equation fonts are Latin Modern Math, STIX Two and Times New Roman; without the first two or Arial Unicode MS
 // (which Office installs) ∪ ∈ ⊂ ∘ ∼ came out empty, so Cambria Math (part of Windows) is asked for then.
 
+using Dilim.Engines.Infrastructure;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -76,10 +77,11 @@ internal static partial class RhwpInput
             {
                 if (zip.GetEntry("Contents/header.xml") is not { } entry)
                     return null;
-                header = Load(entry);
+                var parts = new BoundedXml();
+                header = Load(parts, entry);
                 fromHwp = zip.GetEntry(Hwp5OriginMarker) is not null;
                 foreach (var section in zip.Entries.Where(e => e.FullName.StartsWith("Contents/section", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
-                    sections.Add((section.FullName, Load(section)));
+                    sections.Add((section.FullName, Load(parts, section)));
             }
 
             var text = new StringBuilder();
@@ -138,11 +140,8 @@ internal static partial class RhwpInput
         return !hasSymbols && lookup("Cambria Math") is { Usable: true } ? ["--equation-font", "Cambria Math"] : [];
     }
 
-    private static XDocument Load(ZipArchiveEntry entry)
-    {
-        using var stream = entry.Open();
-        return XDocument.Load(stream, LoadOptions.PreserveWhitespace); // spaces in hp:t are text
-    }
+    private static XDocument Load(BoundedXml parts, ZipArchiveEntry entry) =>
+        parts.Load(entry, LoadOptions.PreserveWhitespace); // spaces in hp:t are text
 
     private static bool ApplyFonts(XDocument header, string text, Func<string, InstalledFont?> lookup)
     {

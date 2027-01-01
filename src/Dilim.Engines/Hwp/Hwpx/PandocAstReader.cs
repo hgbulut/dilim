@@ -229,7 +229,7 @@ internal sealed class PandocAstReader
                     var hCell = new HCell
                     {
                         RowSpan = Math.Max(1, (int?)cell[2] ?? 1),
-                        ColSpan = Math.Max(1, (int?)cell[3] ?? 1),
+                        ColSpan = Math.Clamp((int?)cell[3] ?? 1, 1, HwpxWriter.MaxTableColumns),
                     };
                     Blocks(cell[4] as JsonArray, hCell.Blocks, new Context());
                     hRow.Cells.Add(hCell);

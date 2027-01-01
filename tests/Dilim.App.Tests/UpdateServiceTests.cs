@@ -174,6 +174,58 @@ public class UpdateServiceTests
             updates.DownloadInstallerAsync(TempFolder(), null, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("good", "9.9.9", true)]
+    [InlineData("other key", "9.9.9", false)]
+    [InlineData("other file", "9.9.9", false)]
+    [InlineData("not base64!", "9.9.9", false)]
+    [InlineData("missing", "9.9.9", false)]
+    [InlineData("good", "9.9.10", false)] // an older, signed release offered as the new one
+    public async Task A_build_with_a_key_installs_only_what_that_key_signed(string signed, string latest, bool installs)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var installer = RandomNumberGenerator.GetBytes(1_000);
+        var network = new FakeRelease(installer, Sha256(installer));
+        network.Signature = signed switch
+        {
+            "good" => Convert.ToBase64String(key.SignData(network.Sums, HashAlgorithmName.SHA256)),
+            "other key" => Convert.ToBase64String(other.SignData(network.Sums, HashAlgorithmName.SHA256)),
+            "other file" => Convert.ToBase64String(key.SignData(installer, HashAlgorithmName.SHA256)),
+            _ => signed,
+        };
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, network)
+        {
+            SignatureKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),
+            LatestVersion = latest,
+        };
+        updates.UseRelease(new UpdateService.ReleaseFile("Dilim-9.9.9-win-Setup.exe", Base + "Dilim-9.9.9-win-Setup.exe", installer.Length),
+            new UpdateService.ReleaseFile("Dilim-9.9.9-SHA256SUMS.txt", Base + "Dilim-9.9.9-SHA256SUMS.txt", 100),
+            signed == "missing" ? null : new UpdateService.ReleaseFile("Dilim-9.9.9-SHA256SUMS.txt.sig", Base + "Dilim-9.9.9-SHA256SUMS.txt.sig", 0));
+
+        var download = updates.DownloadInstallerAsync(TempFolder(), null, TestContext.Current.CancellationToken);
+
+        if (installs)
+            Assert.Equal(installer, await File.ReadAllBytesAsync(await download, TestContext.Current.CancellationToken));
+        else
+            await Assert.ThrowsAsync<InvalidDataException>(() => download);
+        Assert.Equal(installs ? 1 : 0, network.InstallerRequests); // refused before anything is downloaded
+    }
+
+    [Fact]
+    public void The_signature_is_found_among_the_release_files()
+    {
+        using var release = JsonDocument.Parse($$"""
+            {"assets": [
+              {"name": "Dilim-9.9.9-SHA256SUMS.txt", "size": 1, "browser_download_url": "{{Base}}Dilim-9.9.9-SHA256SUMS.txt"},
+              {"name": "Dilim-9.9.9-SHA256SUMS.txt.sig", "size": 1, "browser_download_url": "{{Base}}Dilim-9.9.9-SHA256SUMS.txt.sig"}
+            ]}
+            """);
+
+        Assert.Equal("Dilim-9.9.9-SHA256SUMS.txt.sig", UpdateService.FindSignature(release.RootElement)?.Name);
+        Assert.Equal("Dilim-9.9.9-SHA256SUMS.txt", UpdateService.FindFiles(release.RootElement).Checksums?.Name);
+    }
+
     [Fact]
     public void Installer_runs_without_the_wizard_and_without_restarting_windows()
     {
@@ -209,6 +261,8 @@ public class UpdateServiceTests
         HttpStatusCode installerStatus = HttpStatusCode.OK) : HttpMessageHandler
     {
         public int InstallerRequests { get; private set; }
+        public string? Signature { get; set; }
+        public byte[] Sums { get; } = Encoding.ASCII.GetBytes($"{new string('1', 64)}  Dilim-9.9.9-win-Portable.zip\n{hash}  {sumsName}\n");
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -216,8 +270,10 @@ public class UpdateServiceTests
             if (url.EndsWith("SHA256SUMS.txt", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent($"{new string('1', 64)}  Dilim-9.9.9-win-Portable.zip\n{hash}  {sumsName}\n", Encoding.ASCII),
+                    Content = new ByteArrayContent(Sums),
                 });
+            if (url.EndsWith(".sig", StringComparison.Ordinal) && Signature is { } signature)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(signature, Encoding.ASCII) });
             if (url.EndsWith("-win-Setup.exe", StringComparison.Ordinal))
             {
                 InstallerRequests++;

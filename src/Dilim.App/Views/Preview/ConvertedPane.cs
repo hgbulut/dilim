@@ -45,7 +45,7 @@ internal static class ConvertedPane
                 var work = Directory.CreateDirectory(Path.Combine(folder, "work" + i)).FullName;
                 var output = Directory.CreateDirectory(Path.Combine(folder, "out" + i)).FullName;
                 var made = await Task.Run(() => step.Converter.ConvertAsync(new ConversionStep(input, step.From, step.To, new Preset { TargetFormat = step.To },
-                    new Into(output, Path.GetFileNameWithoutExtension(path)), work), null, ct), ct);
+                    new Into(output, Path.GetFileNameWithoutExtension(path)), work, OriginalSourcePath: path), null, ct), ct);
                 input = made.FirstOrDefault(File.Exists) ?? throw new InvalidDataException("The engine wrote nothing.");
             }
             var pane = await PreviewFactory.OpenAsync(input, scaling, loc, ct);

@@ -3,6 +3,7 @@
 // as base64. Poems, epigraphs, citations, subtitles and tables are kept; note links (type="note") become real
 // footnotes with the text of the notes body. Every top-level section starts a new page.
 
+using Dilim.Engines.Infrastructure;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -15,6 +16,7 @@ internal sealed class Fb2Reader
     private const int Indent = 2000;
     private readonly Dictionary<string, string> _binaries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> _notes = new(StringComparer.Ordinal);
+    private bool _inNote;
 
     private Fb2Reader()
     {
@@ -51,10 +53,8 @@ internal sealed class Fb2Reader
     {
         // FB2 files are often windows-1251; the XML declaration names the encoding.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
-        using var reader = XmlReader.Create(path, settings);
         // Spaces between inline elements ("<strong>a</strong> <emphasis>b</emphasis>") are text.
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        return BoundedXml.File(path, LoadOptions.PreserveWhitespace, DtdProcessing.Ignore);
     }
 
     private static IEnumerable<XElement> Children(XElement? parent, string name) =>
@@ -398,12 +398,21 @@ internal sealed class Fb2Reader
     private void Link(XElement link, List<HInline> output, HCharFormat format)
     {
         var href = Href(link) ?? "";
-        if (href.StartsWith('#') && _notes.TryGetValue(href[1..], out var noteSection))
+        // Links inside a note stay links: a note linking to itself (or two to each other) would be read forever.
+        if (!_inNote && href.StartsWith('#') && _notes.TryGetValue(href[1..], out var noteSection))
         {
             // A note reference becomes a footnote with the note's text (its title is only the number).
             var note = new HNote(endnote: false);
-            foreach (var child in noteSection.Elements().Where(e => e.Name.LocalName != "title"))
-                Block(child, note.Blocks, 0, 0);
+            _inNote = true;
+            try
+            {
+                foreach (var child in noteSection.Elements().Where(e => e.Name.LocalName != "title"))
+                    Block(child, note.Blocks, 0, 0);
+            }
+            finally
+            {
+                _inNote = false;
+            }
             if (note.Blocks.Count > 0)
             {
                 output.Add(note);

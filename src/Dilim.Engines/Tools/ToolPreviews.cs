@@ -1,6 +1,7 @@
 // Small pictures for the tool windows: a PDF page, a video frame. They are PNG bytes the window turns into a bitmap,
 // made off the UI thread and cached on disk by source, size and time so reopening a tool is instant.
 
+using Dilim.Engines.Pdf;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -58,7 +59,7 @@ public static class ToolPreviews
         }, ct), file, ct);
 
     /// <summary>The number of pages of a PDF.</summary>
-    public static int PdfPageCount(string file) => Conversion.GetPageCount(File.ReadAllBytes(file), password: null);
+    public static int PdfPageCount(string file) => Conversion.GetPageCount(PdfPreflight.Checked(File.ReadAllBytes(file)), password: null);
 
     /// <summary>The frame of a video at <paramref name="seconds"/> as PNG, <paramref name="width"/> pixels wide (0: full size).</summary>
     public static Task<byte[]?> VideoFrameAsync(string file, double seconds, int width, CancellationToken ct = default) =>

@@ -54,13 +54,14 @@ public sealed class PreviewWindow : Window
         _name.Classes.Add("tool-title");
         _name.FontSize = 14;
         _details.Classes.Add("caption");
-        _previous = PreviewPane.IconButton("StepBack", loc["preview.previous"], () => Stepped?.Invoke(-1), 14);
-        _next = PreviewPane.IconButton("StepForward", loc["preview.next"], () => Stepped?.Invoke(1), 14);
-        _pin = PreviewPane.IconButton("Pin", loc["preview.pin"], TogglePin, 15);
-        _full = PreviewPane.IconButton("Square", loc["preview.full_screen"], ToggleFullScreen, 14);
-        var slices = PreviewPane.IconButton("Donut", loc["preview.slices"], () => SlicesAsked?.Invoke(), 17);
-        var open = new Button { Content = loc["preview.open"], Focusable = false, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(14, 5), Margin = new Thickness(6, 0, 0, 0) };
+        _previous = PreviewPane.IconButton("ChevronLeft", loc["preview.previous"], () => Stepped?.Invoke(-1), 20);
+        _next = PreviewPane.IconButton("ChevronRight", loc["preview.next"], () => Stepped?.Invoke(1), 20);
+        _pin = PreviewPane.IconButton("PinOutline", loc["preview.pin"], TogglePin, 18);
+        _full = PreviewPane.IconButton("Expand", loc["preview.full_screen"], ToggleFullScreen, 17);
+        var slices = PreviewPane.LabelButton("Slices", "Dilim", loc["preview.slices"], () => SlicesAsked?.Invoke());
+        var open = new Button { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(14, 5), Margin = new Thickness(6, 0, 0, 0) };
         open.Classes.Add("accent");
+        PreviewPane.SetLabel(open, "OpenExternal", loc["preview.open"], loc["preview.open_tip"]);
         open.Click += (_, _) => OpenAsked?.Invoke();
 
         var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, ClipToBounds = true };
@@ -152,6 +153,7 @@ public sealed class PreviewWindow : Window
             _details.Text = string.Join("  ·  ", parts.Where(p => p.Length > 0));
         }
         pane.DetailsChanged += ShowDetails;
+        pane.KeyAsked += key => Press(key, KeyModifiers.None);
         ShowDetails();
         Busy = false;
     }
@@ -216,6 +218,8 @@ public sealed class PreviewWindow : Window
         Pinned = !Pinned;
         Topmost = Pinned;
         _pin.Classes.Set("on", Pinned);
+        PreviewPane.SetIcon(_pin, Pinned ? "Pin" : "PinOutline");
+        PreviewPane.Describe(_pin, _loc[Pinned ? "preview.unpin" : "preview.pin"]);
     }
 
     public void ToggleFullScreen()
@@ -229,6 +233,8 @@ public sealed class PreviewWindow : Window
         var normal = WindowState == WindowState.Normal;
         _card.Margin = new Thickness(normal ? Edge : 0);
         _card.CornerRadius = new CornerRadius(normal ? 22 : 0);
+        PreviewPane.SetIcon(_full, normal ? "Expand" : "Collapse");
+        PreviewPane.Describe(_full, _loc[normal ? "preview.full_screen" : "preview.leave_full_screen"]);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -248,23 +254,29 @@ public sealed class PreviewWindow : Window
         base.OnKeyDown(e);
         if (e.Handled)
             return;
-        e.Handled = true;
         var typing = FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
-        if (e.Key is Key.Escape || e.Key is Key.Space && !typing)
+        e.Handled = (e.Key != Key.Space || !typing) && Press(e.Key, e.KeyModifiers);
+    }
+
+    /// <summary>Acts on a key; false when it means nothing here.</summary>
+    private bool Press(Key key, KeyModifiers modifiers)
+    {
+        if (key is Key.Escape or Key.Space)
         {
-            if (e.Key == Key.Escape && WindowState != WindowState.Normal) ToggleFullScreen();
-            else if (e.Key == Key.Escape) Dismissed?.Invoke();
-            else if (Pane?.HandleKey(e.Key, e.KeyModifiers) != true)
+            if (key == Key.Escape && WindowState != WindowState.Normal) ToggleFullScreen();
+            else if (key == Key.Escape) Dismissed?.Invoke();
+            else if (Pane?.HandleKey(key, modifiers) != true)
             {
                 if (DismissedBySpace is not null) DismissedBySpace.Invoke();
                 else Dismissed?.Invoke();
             }
         }
-        else if (Pane?.HandleKey(e.Key, e.KeyModifiers) == true) { }
-        else if (e.Key == Key.F11) ToggleFullScreen();
-        else if (e.Key == Key.Enter) OpenAsked?.Invoke();
-        else if (e.Key is Key.Left or Key.Right or Key.PageUp or Key.PageDown && _next.IsVisible) Stepped?.Invoke(e.Key is Key.Left or Key.PageUp ? -1 : 1);
-        else e.Handled = false;
+        else if (Pane?.HandleKey(key, modifiers) == true) { }
+        else if (key == Key.F11) ToggleFullScreen();
+        else if (key == Key.Enter) OpenAsked?.Invoke();
+        else if (key is Key.Left or Key.Right or Key.PageUp or Key.PageDown && _next.IsVisible) Stepped?.Invoke(key is Key.Left or Key.PageUp ? -1 : 1);
+        else return false;
+        return true;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

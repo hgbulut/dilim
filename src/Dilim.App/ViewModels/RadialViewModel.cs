@@ -165,8 +165,9 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         var tools = Mode == PieMode.Actions ? DilimTools.ActionsWith(store.Settings.CustomActions)
             : Mode == PieMode.Tools ? DilimTools.For(formats, files.Count, LocalRules.InTurkey(loc)) : [];
         _transient = tools.ToDictionary(p => p.Id);
-        _front = BuildFace(Mode == PieMode.Convert ? profile?.PresetIds ?? [] : tools.Take(6).Select(p => p.Id), formats);
-        (_back, _backIds, _formats) = (null, Mode == PieMode.Convert ? [.. profile?.BackPresetIds ?? []] : [.. tools.Skip(6).Select(p => p.Id)], formats);
+        var (frontTools, backTools) = DilimTools.Faces(tools);
+        _front = BuildFace(Mode == PieMode.Convert ? profile?.PresetIds ?? [] : frontTools.Select(p => p.Id), formats);
+        (_back, _backIds, _formats) = (null, Mode == PieMode.Convert ? [.. profile?.BackPresetIds ?? []] : [.. backTools.Select(p => p.Id)], formats);
         var load = ++_loads;
         if (backFace)
         {

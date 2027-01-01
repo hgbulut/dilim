@@ -39,6 +39,7 @@ internal static class PreviewFactory
             PreviewKind.Document or PreviewKind.Markdown => await OpenDocumentAsync(path, format, scaling, loc, ct),
             PreviewKind.Sheet => await SheetPane.OpenAsync(path, format, loc, ct),
             PreviewKind.Archive => await ArchivePane.OpenAsync(path, format, loc, ct),
+            PreviewKind.Html => await HtmlPane.OpenAsync(path, loc, ct),
             PreviewKind.Text => await TextPane.OpenAsync(path, loc, ct),
             PreviewKind.Converted => await ConvertedPane.OpenAsync(path, scaling, loc, ct),
             _ => new InfoPane(path, loc),

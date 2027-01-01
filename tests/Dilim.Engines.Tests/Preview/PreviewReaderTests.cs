@@ -53,6 +53,8 @@ public sealed class PreviewReaderTests : IDisposable
     [InlineData("a.rtf", PreviewKind.Document)]
     [InlineData("a.pptx", PreviewKind.Document)]
     [InlineData("a.md", PreviewKind.Markdown)]
+    [InlineData("a.html", PreviewKind.Html)]
+    [InlineData("a.HTM", PreviewKind.Html)]
     [InlineData("a.py", PreviewKind.Text)]
     [InlineData(".gitignore", PreviewKind.Text)]
     [InlineData("a.unknown", PreviewKind.Text)]

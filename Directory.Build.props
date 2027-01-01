@@ -14,13 +14,17 @@
          parameters of a member is fine (CS1573). -->
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
 
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Product>Dilim</Product>
     <Authors>Dilim contributors</Authors>
     <Copyright>Copyright (c) 2026 Dilim contributors</Copyright>
 
     <!-- Single source of truth for the GitHub repository (used by the updater and the About page). -->
     <DilimRepositoryUrl Condition="'$(DilimRepositoryUrl)' == ''">https://github.com/hgbulut/dilim</DilimRepositoryUrl>
+    <!-- Public key of the update signature, made by build/new-update-key.ps1. Empty: updates are checked by SHA-256 only.
+         Once a version with a key is out, every later release must be signed (build/sign-release.ps1), or installed
+         copies refuse to update to it. -->
+    <DilimUpdateKey></DilimUpdateKey>
     <RepositoryUrl>$(DilimRepositoryUrl)</RepositoryUrl>
   </PropertyGroup>
 </Project>

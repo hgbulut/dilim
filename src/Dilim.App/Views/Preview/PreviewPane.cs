@@ -4,6 +4,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace Dilim.App.Views.Preview;
@@ -38,6 +39,11 @@ public abstract class PreviewPane : Panel, IDisposable
     /// <summary>A key pressed while the preview itself has the focus. True when the viewer used it.</summary>
     public virtual bool HandleKey(Key key, KeyModifiers modifiers) => false;
 
+    /// <summary>A key that reached the viewer's own window instead of the preview: the preview acts on it.</summary>
+    internal event Action<Key>? KeyAsked;
+
+    private protected void AskKey(Key key) => KeyAsked?.Invoke(key);
+
     /// <summary>Ends when what the pane shows first is completely on screen (tests).</summary>
     internal virtual Task Settled => Task.CompletedTask;
 
@@ -50,16 +56,50 @@ public abstract class PreviewPane : Panel, IDisposable
     protected static Geometry? Icon(string name) =>
         Application.Current?.TryFindResource("Icon." + name, out var value) == true ? value as Geometry : null;
 
+    /// <summary>A button that says what it does: an icon and a word.</summary>
+    internal static Button LabelButton(string icon, string text, string tip, Action click)
+    {
+        var button = new Button { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+        button.Classes.Add("transport");
+        button.Classes.Add("labelled");
+        SetLabel(button, icon, text, tip);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    internal static void SetLabel(Button button, string icon, string text, string tip)
+    {
+        button.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 7,
+            Children =
+            {
+                new PathIcon { Data = Icon(icon), Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        Describe(button, tip);
+    }
+
+    /// <summary>What a button does, shown at once: an icon alone should not keep anybody waiting for its name.</summary>
+    internal static void Describe(Button button, string tip)
+    {
+        ToolTip.SetTip(button, tip);
+        ToolTip.SetShowDelay(button, 120);
+        ToolTip.SetPlacement(button, PlacementMode.Bottom);
+        Avalonia.Automation.AutomationProperties.SetName(button, tip); // for screen readers
+    }
+
+    internal static void SetIcon(Button button, string icon) => ((PathIcon)button.Content!).Data = Icon(icon);
+
     /// <summary>A round button with an icon for the header or a player.</summary>
     internal static Button IconButton(string icon, string? tip, Action click, double size = 16)
     {
         var button = new Button { Content = new PathIcon { Data = Icon(icon), Width = size, Height = size }, Focusable = false };
         button.Classes.Add("transport");
         if (tip is not null)
-        {
-            ToolTip.SetTip(button, tip);
-            Avalonia.Automation.AutomationProperties.SetName(button, tip); // for screen readers
-        }
+            Describe(button, tip);
         button.Click += (_, _) => click();
         return button;
     }

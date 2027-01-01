@@ -36,6 +36,7 @@ public static class ToolEngine
                 foreach (var file in id == "organizePDF" ? files.Take(1) : files)
                 {
                     var output = Path.Combine(outputDirectory, $"{pdfOutputs.Count + 1}-{Path.GetFileNameWithoutExtension(file)}.pdf");
+                    Pdf.PdfPreflight.Check(file);
                     using var source = PdfReader.Open(file, PdfDocumentOpenMode.Import);
                     using var result = new PdfDocument();
                     foreach (var page in id == "organizePDF" ? ParsePages(request.Pages, source.PageCount) : Enumerable.Range(1, source.PageCount).ToArray())

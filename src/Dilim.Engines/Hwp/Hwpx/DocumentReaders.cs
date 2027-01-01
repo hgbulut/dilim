@@ -131,25 +131,7 @@ internal static class DocumentReaders
             throw new InvalidOperationException($"Pandoc failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
         var ast = JsonNode.Parse(await File.ReadAllTextAsync(json, cancellationToken))
                   ?? throw new InvalidDataException("Pandoc produced an empty document.");
-        return PandocAstReader.Read(ast, target => ResolveImage(target, inputFolder));
-    }
-
-    /// <summary>Images extracted by Pandoc have absolute paths; HTML may use paths relative to the input.</summary>
-    private static string? ResolveImage(string target, string inputFolder)
-    {
-        if (string.IsNullOrWhiteSpace(target) || target.Contains("://", StringComparison.Ordinal))
-            return null;
-        var path = Uri.UnescapeDataString(target);
-        foreach (var candidate in new[] { path, Path.Combine(inputFolder, path) })
-        {
-            try
-            {
-                if (File.Exists(candidate))
-                    return Path.GetFullPath(candidate);
-            }
-            catch (ArgumentException) { }
-        }
-        return null;
+        return PandocAstReader.Read(ast, target => DocumentFiles.Find(target, inputFolder, inputFolder, media));
     }
 
     // ───────────────────────── Plain text ─────────────────────────

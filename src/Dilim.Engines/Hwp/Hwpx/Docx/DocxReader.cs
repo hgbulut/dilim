@@ -6,6 +6,7 @@
 // Split over partial files: this one walks the package and the text, DocxReader.Styles resolves formatting,
 // DocxReader.Tables and DocxReader.Drawing handle tables and graphic objects.
 
+using Dilim.Engines.Infrastructure;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
@@ -35,6 +36,15 @@ internal sealed partial class DocxReader
     private readonly Dictionary<string, XElement> _footnotes = [];
     private readonly Dictionary<string, XElement> _endnotes = [];
     private readonly List<FieldState> _fields = [];
+
+    /// <summary>Complex fields begun while <see cref="Nesting.MaxDepth"/> others were open, which are not tracked.</summary>
+    private int _untrackedFields;
+
+    /// <summary>Table cells, text boxes and notes around the blocks being read (see <see cref="ReadNestedBlocks"/>).</summary>
+    private int _depth;
+
+    /// <summary>Inside a note: references to notes there are not followed (Word has no notes in notes).</summary>
+    private bool _inNote;
     private Part? _footnotesPart;
     private Part? _endnotesPart;
     private bool _evenAndOddHeaders;
@@ -57,11 +67,15 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>Reads <paramref name="path"/>; embedded pictures are extracted into <paramref name="mediaFolder"/>.</summary>
-    public static HDocument Read(string path, string mediaFolder)
+    public static HDocument Read(string path, string mediaFolder) => Nesting.OnLargeStack(() =>
     {
         using var zip = ZipFile.OpenRead(path);
-        return new DocxReader(zip, mediaFolder).ReadDocument();
-    }
+        return new DocxReader(zip, mediaFolder) { _unpack = UnpackLimit.For(path) }.ReadDocument();
+    });
+
+    /// <summary>What the parts may unpack to together, and the pictures.</summary>
+    private readonly BoundedXml _xml = new();
+    private UnpackLimit _unpack = new(BoundedXml.MaxPackageBytes);
 
     // ───────────────────────── Package ─────────────────────────
 
@@ -81,9 +95,8 @@ internal sealed partial class DocxReader
         Part? part = null;
         if (_zip.GetEntry(path) is { } entry)
         {
-            using var stream = entry.Open();
             // Whitespace matters: <w:t xml:space="preserve"> </w:t> is a real space.
-            part = new Part(path, XDocument.Load(stream, LoadOptions.PreserveWhitespace), RelationshipsOf(path));
+            part = new Part(path, _xml.Load(entry, LoadOptions.PreserveWhitespace), RelationshipsOf(path));
         }
         _parts[path] = part;
         return part;
@@ -97,8 +110,7 @@ internal sealed partial class DocxReader
         var result = new Dictionary<string, Relationship>();
         if (_zip.GetEntry(relsPath) is not { } entry)
             return result;
-        using var stream = entry.Open();
-        foreach (var rel in XDocument.Load(stream).Root?.Elements(PackageRelationships + "Relationship") ?? [])
+        foreach (var rel in _xml.Load(entry).Root?.Elements(PackageRelationships + "Relationship") ?? [])
         {
             var id = (string?)rel.Attribute("Id") ?? "";
             var target = (string?)rel.Attribute("Target") ?? "";
@@ -202,8 +214,7 @@ internal sealed partial class DocxReader
         var core = _zip.GetEntry("docProps/core.xml");
         if (core is null)
             return null;
-        using var stream = core.Open();
-        return NullIfEmpty(XDocument.Load(stream).Descendants(Dc + "title").FirstOrDefault()?.Value);
+        return NullIfEmpty(_xml.Load(core).Descendants(Dc + "title").FirstOrDefault()?.Value);
     }
 
     private void AddSection(HDocument document, List<HBlock> blocks, XElement? sectPr,
@@ -400,6 +411,28 @@ internal sealed partial class DocxReader
             ReadBlock(element, output);
     }
 
+    /// <summary>
+    /// The blocks of a table cell, text box or note, one level deeper. Beyond <see cref="Nesting.MaxDepth"/> levels
+    /// only their text is read, as plain paragraphs: a crafted file may nest tables thousands of levels deep.
+    /// </summary>
+    private void ReadNestedBlocks(XElement container, List<HBlock> output)
+    {
+        if (_depth >= Nesting.MaxDepth)
+        {
+            output.AddRange(Nesting.PlainParagraphs(container, "p", "t"));
+            return;
+        }
+        _depth++;
+        try
+        {
+            ReadBlocks(container.Elements(), output);
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
     private void ReadBlock(XElement element, List<HBlock> output)
     {
         if (element.Name == W + "p")
@@ -450,6 +483,12 @@ internal sealed partial class DocxReader
 
         public void OpenLink(string target)
         {
+            // Links in links (fields can open any number) beyond the limit keep their text in the link around them.
+            if (_sinks.Count >= Nesting.MaxDepth)
+            {
+                _sinks.Push(Sink);
+                return;
+            }
             var link = new HLink(target);
             Sink.Add(link);
             _sinks.Push(link.Content);
@@ -692,14 +731,23 @@ internal sealed partial class DocxReader
 
     private HNote? Note(XElement reference, Dictionary<string, XElement> notes, Part? part, bool endnote)
     {
-        if (part is null || !notes.TryGetValue(Attr(reference, "id") ?? "", out var element))
+        // A note referring to itself (or two notes to each other) would be read again and again.
+        if (_inNote || part is null || !notes.TryGetValue(Attr(reference, "id") ?? "", out var element))
             return null;
         var note = new HNote(endnote);
-        WithPart(part, () =>
+        _inNote = true;
+        try
         {
-            ReadBlocks(element.Elements(), note.Blocks);
-            return 0;
-        });
+            WithPart(part, () =>
+            {
+                ReadNestedBlocks(element, note.Blocks);
+                return 0;
+            });
+        }
+        finally
+        {
+            _inNote = false;
+        }
         // Word notes start with the reference mark and a space; 한글 writes its own number.
         if (note.Blocks.FirstOrDefault() is HParagraph first && first.Inlines.FirstOrDefault() is HText { Text: var text } leading)
         {
@@ -735,13 +783,22 @@ internal sealed partial class DocxReader
         switch (Attr(fldChar, "fldCharType"))
         {
             case "begin":
-                _fields.Add(new FieldState());
+                // Every run looks at all open fields, so fields begun without an end must not pile up.
+                if (_fields.Count >= Nesting.MaxDepth)
+                    _untrackedFields++;
+                else
+                    _fields.Add(new FieldState());
                 break;
             case "separate":
-                if (_fields.LastOrDefault() is { Result: false } field)
+                if (_untrackedFields == 0 && _fields.LastOrDefault() is { Result: false } field)
                     StartFieldResult(field, builder, format);
                 break;
             case "end":
+                if (_untrackedFields > 0)
+                {
+                    _untrackedFields--;
+                    break;
+                }
                 if (_fields.LastOrDefault() is { Result: false } withoutResult)
                     StartFieldResult(withoutResult, builder, format);
                 EndField(builder);
