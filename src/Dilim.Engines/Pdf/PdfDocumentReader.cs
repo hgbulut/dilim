@@ -202,6 +202,7 @@ internal sealed partial class PdfDocumentReader
 
     private HDocument ReadDocument()
     {
+        PdfPreflight.Check(_path, forPdfPig: true);
         PdfDocument pdf;
         try
         {
@@ -244,6 +245,7 @@ internal sealed partial class PdfDocumentReader
     public static IReadOnlyList<string> PageTexts(string path, IReadOnlyList<int> pages, CancellationToken cancellationToken = default)
     {
         var reader = new PdfDocumentReader(path, "", textOnly: true);
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         try
         {
             using var pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });

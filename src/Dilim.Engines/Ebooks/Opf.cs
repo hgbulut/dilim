@@ -1,6 +1,7 @@
 // OPF package documents (EPUB 2 and 3, also the metadata.opf of HTMLZ and TXTZ): metadata, manifest and spine.
 // Element names are matched by local name so that files from sloppy generators (missing or odd prefixes) still read.
 
+using Dilim.Engines.Infrastructure;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -96,12 +97,7 @@ internal sealed class OpfPackage
     /// Loads XML without resolving external DTDs (no network access, no XXE); entity declarations inside the file
     /// are still allowed because some generators declare &amp;nbsp; and friends.
     /// </summary>
-    public static XDocument LoadXml(string path)
-    {
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
-        using var reader = XmlReader.Create(path, settings);
-        return XDocument.Load(reader);
-    }
+    public static XDocument LoadXml(string path) => BoundedXml.File(path, LoadOptions.None, DtdProcessing.Ignore);
 
     private static IEnumerable<XElement> Elements(XElement parent, string localName) =>
         parent.Elements().Where(e => e.Name.LocalName == localName);

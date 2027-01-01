@@ -341,7 +341,7 @@ internal sealed partial class PptxReader
             var column = 0;
             foreach (var tc in rows[r].Elements(A + "tc"))
             {
-                var colSpan = Math.Max(1, int.TryParse((string?)tc.Attribute("gridSpan"), out var gs) ? gs : 1);
+                var colSpan = Math.Clamp(int.TryParse((string?)tc.Attribute("gridSpan"), out var gs) ? gs : 1, 1, HwpxWriter.MaxTableColumns);
                 if ((string?)tc.Attribute("hMerge") is "1" or "true" || (string?)tc.Attribute("vMerge") is "1" or "true")
                 {
                     column += colSpan;

@@ -11,6 +11,7 @@ internal static class PlainTextWriter
     /// <summary>The text of a document.</summary>
     public static string Write(HDocument document)
     {
+        Nesting.Limit(document); // the writer recurses per table, text box and note level
         var sb = new StringBuilder();
         var notes = new List<string>();
         var numbers = new ListNumbers();

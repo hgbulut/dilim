@@ -5,6 +5,7 @@
 // heights, hidden rows / columns / sheets and frozen rows. Charts, images, comments and conditional formats are
 // not read.
 
+using Dilim.Engines.Infrastructure;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -72,9 +73,8 @@ internal sealed class OdsReader
     {
         if (zip.GetEntry(name) is not { } entry)
             return null;
-        using var stream = entry.Open();
         // Whitespace is meaningful inside paragraphs (a space between two spans).
-        return XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+        return BoundedXml.Part(entry, LoadOptions.PreserveWhitespace);
     }
 
     /// <summary>Encrypted packages keep a readable manifest that lists how each part is encrypted.</summary>

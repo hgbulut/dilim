@@ -22,6 +22,9 @@ public enum PreviewKind
     Sheet,
     Document,
     Markdown,
+
+    /// <summary>A web page: as a browser shows it, or its code.</summary>
+    Html,
     Text,
 
     /// <summary>Shown through a conversion to PDF (or a picture) when one of the installed engines has a way there.</summary>
@@ -79,6 +82,8 @@ public static class PreviewKinds
             return PreviewKind.Svg;
         if (format.Id == "md")
             return PreviewKind.Markdown;
+        if (format.Id == "html")
+            return PreviewKind.Html;
         if (Sheets.Contains(format.Id))
             return PreviewKind.Sheet;
         if (Documents.Contains(format.Id))

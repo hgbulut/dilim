@@ -91,7 +91,11 @@ internal sealed class PdfPages : IPageSource
     /// <summary>The pages one under another, each centred on the widest.</summary>
     private static (double X, double Y, double Width, double Height)[] Lay(nint document)
     {
-        var sizes = new (double Width, double Height)[Native.FPDF_GetPageCount(document)];
+        // The number is what the file says: a few hundred bytes can claim millions of pages.
+        var count = Native.FPDF_GetPageCount(document);
+        if (count > Pdf.PdfPreflight.MaxPages)
+            throw new Core.Conversion.ConversionRefusedException("error.document_too_large", $"the PDF says it has {count} pages");
+        var sizes = new (double Width, double Height)[Math.Max(0, count)];
         for (var i = 0; i < sizes.Length; i++)
             sizes[i] = Native.FPDF_GetPageSizeByIndexF(document, i, out var size) != 0 && size is { Width: > 0, Height: > 0 } ? (size.Width, size.Height) : (595, 842);
         var widest = sizes.Length == 0 ? 0 : sizes.Max(s => s.Width);

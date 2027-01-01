@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -51,6 +52,7 @@ public sealed partial class UpdateService : ObservableObject
     private DispatcherTimer? _timer;
     private ReleaseFile? _installer;
     private ReleaseFile? _checksums;
+    private ReleaseFile? _signature;
 
     public UpdateService(ILogger<UpdateService> log) : this(log, new HttpClientHandler())
     {
@@ -98,6 +100,9 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>Whether <see cref="UpdateAsync"/> installs by itself (<see cref="IsInstalled"/>; tests set it).</summary>
     internal bool InstallsItself { get; init; } = IsInstalled;
+
+    /// <summary>The public key releases are signed with; null: only the checksum is compared. Tests set it.</summary>
+    internal string? SignatureKey { get; init; } = UpdateSignature.Key;
 
     /// <summary>The newer version found by the last check (e.g. "1.0.2"), or null when up to date / unknown.</summary>
     [ObservableProperty]
@@ -168,6 +173,7 @@ public sealed partial class UpdateService : ObservableObject
             var tag = json.RootElement.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
             var newer = IsNewer(tag, CurrentVersion) ? Normalize(tag!) : null;
             (_installer, _checksums) = FindFiles(json.RootElement);
+            _signature = FindSignature(json.RootElement);
             IReadOnlyList<ReleaseNote> notes = [];
             if (newer is not null)
             {
@@ -321,7 +327,18 @@ public sealed partial class UpdateService : ObservableObject
         var installer = _installer ?? throw new InvalidOperationException("No installer in the latest release");
         var checksums = _checksums ?? throw new InvalidOperationException("No checksum file in the latest release");
 
-        var sums = await GetTextAsync(checksums.Url, cancellationToken);
+        var sumsFile = await GetBytesAsync(checksums.Url, cancellationToken);
+        if (SignatureKey is { } key)
+        {
+            var signature = _signature ?? throw new InvalidDataException("The release is not signed");
+            var signed = Encoding.ASCII.GetString(await GetBytesAsync(signature.Url, cancellationToken));
+            if (!UpdateSignature.IsValid(sumsFile, signed, key))
+                throw new InvalidDataException($"{signature.Name} does not match {checksums.Name}");
+            // An older, signed release must not pass for the new one.
+            if (LatestVersion is { } version && !installer.Name.Equals($"Dilim-{version}-win-Setup.exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"{installer.Name} is not version {version}");
+        }
+        var sums = Encoding.UTF8.GetString(sumsFile);
         var expected = ParseChecksum(sums, installer.Name)
                        ?? throw new InvalidDataException($"{checksums.Name} has no line for {installer.Name}");
 
@@ -377,13 +394,13 @@ public sealed partial class UpdateService : ObservableObject
             throw new IOException($"{file.Name}: got {received} of {file.Size} bytes");
     }
 
-    private async Task<string> GetTextAsync(string url, CancellationToken cancellationToken)
+    private async Task<byte[]> GetBytesAsync(string url, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.ParseAdd("application/octet-stream");
         using var response = await _http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
 
     /// <summary>Opens the full notes of the new version (its release page), or of the latest one.</summary>
@@ -464,6 +481,20 @@ public sealed partial class UpdateService : ObservableObject
         return (installer, checksums);
     }
 
+    /// <summary>The signature of the checksum file, or null.</summary>
+    internal static ReleaseFile? FindSignature(JsonElement release)
+    {
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var asset in assets.EnumerateArray())
+        {
+            if (asset.TryGetProperty("name", out var n) && n.GetString() is { } name && name.EndsWith("-SHA256SUMS.txt.sig", StringComparison.OrdinalIgnoreCase)
+                && asset.TryGetProperty("browser_download_url", out var u) && u.GetString() is { } url && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return new ReleaseFile(name, url, 0);
+        }
+        return null;
+    }
+
     /// <summary>Finds the hash for <paramref name="fileName"/> in a <c>sha256sum</c>-style file ("hash  name" lines).</summary>
     internal static string? ParseChecksum(string sums, string fileName)
     {
@@ -477,7 +508,8 @@ public sealed partial class UpdateService : ObservableObject
     }
 
     /// <summary>Lets tests hand in a release without calling GitHub.</summary>
-    internal void UseRelease(ReleaseFile? installer, ReleaseFile? checksums) => (_installer, _checksums) = (installer, checksums);
+    internal void UseRelease(ReleaseFile? installer, ReleaseFile? checksums, ReleaseFile? signature = null) =>
+        (_installer, _checksums, _signature) = (installer, checksums, signature);
 
     private static async Task<string> Sha256Async(string path, CancellationToken cancellationToken)
     {

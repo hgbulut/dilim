@@ -5,6 +5,7 @@
 // task lists, block quotes, pipe and grid tables with spans, definition lists, links, images, footnotes and math.
 // The YAML front matter's "title" becomes the document title. Raw HTML is skipped, except <br>.
 
+using Dilim.Engines.Infrastructure;
 using Markdig;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Footnotes;
@@ -43,7 +44,7 @@ internal sealed class MarkdownReader
     /// <summary>Parses Markdown text.</summary>
     /// <param name="markdown">The document text.</param>
     /// <param name="baseFolder">Folder of the Markdown file: relative image paths are resolved against it.</param>
-    /// <param name="resourceRoot">When set, images must be inside this folder (e.g. an unpacked TXTZ book).</param>
+    /// <param name="resourceRoot">Images must be inside this folder (e.g. an unpacked TXTZ book); not set: inside <paramref name="baseFolder"/>.</param>
     public static HDocument Read(string markdown, string baseFolder, string? resourceRoot = null)
     {
         var parsed = Markdown.Parse(markdown, Pipeline);
@@ -370,24 +371,12 @@ internal sealed class MarkdownReader
         };
     }
 
-    /// <summary>Local image path of a Markdown image target, or null for remote / missing images.</summary>
-    internal static string? ResolveImage(string? target, string baseFolder, string? resourceRoot = null)
-    {
-        if (string.IsNullOrWhiteSpace(target) || target.Contains("://", StringComparison.Ordinal) && !target.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-            return null;
-        try
-        {
-            var path = target.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
-                ? new Uri(target).LocalPath
-                : Uri.UnescapeDataString(target);
-            var candidate = Path.IsPathRooted(path) ? path : Path.Combine(baseFolder, path);
-            return HtmlReader.InsideFolder(candidate, resourceRoot) && File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or UriFormatException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-    }
+    /// <summary>
+    /// Local image path of a Markdown image target, or null for remote and missing images and images outside
+    /// <paramref name="resourceRoot"/> (not set: outside <paramref name="baseFolder"/>), see <see cref="DocumentFiles"/>.
+    /// </summary>
+    internal static string? ResolveImage(string? target, string baseFolder, string? resourceRoot = null) =>
+        DocumentFiles.Find(target, baseFolder, resourceRoot ?? baseFolder);
 
     // ───────────────────────── Helpers ─────────────────────────
 

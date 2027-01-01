@@ -9,6 +9,7 @@
 //  * HwpxReader.Body.cs    paragraphs, runs, text, fields (hyperlinks), notes, bookmarks and tables;
 //  * HwpxReader.Objects.cs pictures, drawing objects, text boxes, groups and equations.
 
+using Dilim.Engines.Infrastructure;
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
@@ -47,7 +48,10 @@ internal sealed partial class HwpxReader
     public static HDocument Read(string path, string mediaFolder) => Read(path, mediaFolder, null);
 
     /// <param name="skipped">Receives the elements that were skipped because the model has no equivalent (local name → count).</param>
-    public static HDocument Read(string path, string mediaFolder, IDictionary<string, int>? skipped)
+    public static HDocument Read(string path, string mediaFolder, IDictionary<string, int>? skipped) =>
+        Nesting.OnLargeStack(() => ReadPackage(path, mediaFolder, skipped));
+
+    private static HDocument ReadPackage(string path, string mediaFolder, IDictionary<string, int>? skipped)
     {
         ZipArchive zip;
         try
@@ -61,7 +65,7 @@ internal sealed partial class HwpxReader
 
         using (zip)
         {
-            var reader = new HwpxReader(zip, mediaFolder);
+            var reader = new HwpxReader(zip, mediaFolder) { _unpack = UnpackLimit.For(path) };
             var document = reader.ReadDocument();
             if (skipped is not null)
             {
@@ -174,6 +178,10 @@ internal sealed partial class HwpxReader
         return folder.Length > 0 && _zip.GetEntry(folder + path) is not null ? folder + path : path;
     }
 
+    /// <summary>What the parts may unpack to together, and the pictures.</summary>
+    private readonly BoundedXml _xml = new();
+    private UnpackLimit _unpack = new(BoundedXml.MaxPackageBytes);
+
     private XDocument? LoadXml(string path, bool required)
     {
         var entry = _zip.GetEntry(path);
@@ -185,9 +193,8 @@ internal sealed partial class HwpxReader
         }
         try
         {
-            using var stream = entry.Open();
             // Whitespace matters: <hp:t> </hp:t> is a real space.
-            return XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+            return _xml.Load(entry, LoadOptions.PreserveWhitespace);
         }
         catch (XmlException ex)
         {
@@ -213,9 +220,7 @@ internal sealed partial class HwpxReader
         {
             Directory.CreateDirectory(_mediaFolder);
             path = Path.Combine(_mediaFolder, $"hwpx-media-{_media.Count + 1}{Path.GetExtension(entry.Name).ToLowerInvariant()}");
-            using var source = entry.Open();
-            using var target = File.Create(path);
-            source.CopyTo(target);
+            _unpack.Extract(entry, path);
         }
         _media[itemId] = path;
         return path;

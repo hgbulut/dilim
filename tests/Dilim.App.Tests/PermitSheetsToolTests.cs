@@ -279,6 +279,10 @@ public sealed class PermitSheetsToolTests : IDisposable
         {
             // Last, so the number keys of the other tools stay the same.
             Assert.Equal("permitSheets", DilimTools.For(pdf, count, inTurkey: true)[^1].ToolId);
+            // Only Tab shows it.
+            var (front, back) = DilimTools.Faces(DilimTools.For(pdf, count, inTurkey: true));
+            Assert.DoesNotContain(front, p => p.ToolId == "permitSheets");
+            Assert.Equal(["permitSheets"], back.Select(p => p.ToolId));
             Assert.DoesNotContain(DilimTools.For(pdf, count), p => p.ToolId == "permitSheets");
             Assert.DoesNotContain(DilimTools.For(png, count, inTurkey: true), p => p.ToolId == "permitSheets");
         }

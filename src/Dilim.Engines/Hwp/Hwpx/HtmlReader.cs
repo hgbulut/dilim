@@ -9,6 +9,7 @@
 // Scripts, styles, forms, media and <nav> are skipped. The encoding comes from the BOM, the XML declaration or
 // <meta charset>, else UTF-8 when valid, else the system's ANSI code page (what browsers fall back to).
 
+using Dilim.Engines.Infrastructure;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -27,7 +28,7 @@ internal sealed class HtmlReadOptions
     /// <summary>Folder that receives images embedded as data: URIs (created on demand).</summary>
     public required string MediaFolder { get; init; }
 
-    /// <summary>When set, local images and style sheets must be inside this folder (e.g. an unpacked e-book).</summary>
+    /// <summary>Local images and style sheets must be inside this folder (e.g. an unpacked e-book); not set: inside <see cref="BaseFolder"/>.</summary>
     public string? ResourceRoot { get; init; }
 
     /// <summary>Maps an href to the link target to write, or null to keep only the link text. Default: unchanged.</summary>
@@ -125,7 +126,7 @@ internal sealed partial class HtmlReader
         var blocks = new List<HBlock>();
         var sink = new Sink(blocks);
         if (document.Body is { } body)
-            OnLargeStack(() => reader.Children(body, sink, new Context(default, null, 0, 0, null, 0, false, null)));
+            Nesting.OnLargeStack(() => reader.Children(body, sink, new Context(default, null, 0, 0, null, 0, false, null)));
         reader.Flush(sink);
         if (sink.PendingBookmarks.Count > 0 && blocks.OfType<HParagraph>().LastOrDefault() is { } last)
             last.Inlines.AddRange(sink.PendingBookmarks);
@@ -135,31 +136,6 @@ internal sealed partial class HtmlReader
         var title = document.Title?.Trim();
         var language = document.DocumentElement?.GetAttribute("lang") ?? document.DocumentElement?.GetAttribute("xml:lang");
         return new HtmlContent(blocks, string.IsNullOrWhiteSpace(title) ? null : title, string.IsNullOrWhiteSpace(language) ? null : language);
-    }
-
-    /// <summary>
-    /// Runs the tree walk on a thread with a 16 MB stack: the walk recurses per element level, and deeply nested
-    /// pages (up to <see cref="MaxDepth"/> levels) would exhaust the 1 MB of a thread-pool thread. A stack overflow
-    /// cannot be caught; it would end the whole app.
-    /// </summary>
-    private static void OnLargeStack(Action work)
-    {
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                work();
-            }
-            catch (Exception ex)
-            {
-                error = ex;
-            }
-        }, 16 * 1024 * 1024);
-        thread.Start();
-        thread.Join();
-        if (error is not null)
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
     }
 
     /// <summary>Removes bookmarks that no link points to (every element id becomes one while reading).</summary>
@@ -1059,40 +1035,17 @@ internal sealed partial class HtmlReader
         return LocalFile(source) is { } path ? UsableImage(path, _options.MediaFolder) : null;
     }
 
-    /// <summary>A local file referenced from the document, or null for remote and missing files.</summary>
+    /// <summary>
+    /// A local file referenced from the document, or null for remote and missing files and files outside
+    /// <see cref="HtmlReadOptions.ResourceRoot"/>.
+    /// </summary>
     private string? LocalFile(string? reference)
     {
         if (string.IsNullOrWhiteSpace(reference))
             return null;
-        try
-        {
-            if (reference.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                return new Uri(reference).LocalPath is var local && InsideFolder(local, _options.ResourceRoot) && File.Exists(local) ? local : null;
-            if (reference.Contains("://", StringComparison.Ordinal) || reference.StartsWith("//", StringComparison.Ordinal)
-                || reference.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
-                return null;
-            var cut = reference.IndexOfAny(['?', '#']);
-            var relative = Uri.UnescapeDataString(cut >= 0 ? reference[..cut] : reference);
-            if (relative.Length == 0)
-                return null;
-            var candidate = Path.GetFullPath(Path.Combine(_options.BaseFolder, relative));
-            return InsideFolder(candidate, _options.ResourceRoot) && File.Exists(candidate) ? candidate : null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or UriFormatException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Packaged books may only refer to files in their own unpacked folder: true when there is no
-    /// <paramref name="root"/> or <paramref name="path"/> is inside it.</summary>
-    internal static bool InsideFolder(string path, string? root)
-    {
-        if (root is null)
-            return true;
-        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return Path.GetFullPath(path).StartsWith(root, comparison);
+        // A query or fragment is no part of the file name (a file: URL drops them itself).
+        var cut = reference.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ? -1 : reference.IndexOfAny(['?', '#']);
+        return DocumentFiles.Find(cut >= 0 ? reference[..cut] : reference, _options.BaseFolder, _options.ResourceRoot ?? _options.BaseFolder);
     }
 
     /// <summary>Writes the image of a data: URI to the media folder.</summary>

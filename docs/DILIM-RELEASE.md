@@ -46,6 +46,19 @@ the release is **published** (a draft or a pre-release is invisible to them), it
 `Dilim-VERSION-win-Setup.exe` and `Dilim-VERSION-SHA256SUMS.txt`: "Update" downloads that Setup, checks it against
 the checksum file and runs it. Portable copies get a link to the release page instead.
 
+### Update signature
+
+SHA256SUMS comes from the same place as the installer, so it doesn't help when someone else gets hold of the GitHub
+account. With a key, installed copies also check that the maintainer signed it. Without one (`DilimUpdateKey` in
+Directory.Build.props is empty) they check the SHA-256 only, as before.
+
+1. Once: `./build/new-update-key.ps1`. It writes the private key, encrypted with a passphrase, to your user folder and
+   the public key to Directory.Build.props. Back up the key file and the passphrase; never commit or send them.
+2. From the first version with a key on, run the release workflow **without** publish and then
+   `./build/sign-release.ps1 -Version 1.6.0` on your PC: it checks the files, signs the checksum file, uploads
+   `…-SHA256SUMS.txt.sig` and publishes. Copies with the key refuse a release without a valid signature. A lost key means
+   their users have to download the next version by hand.
+
 ### Website download button
 
 Every release also carries version-less copies, so a website link never has to change:

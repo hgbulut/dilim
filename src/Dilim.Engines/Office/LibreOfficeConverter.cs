@@ -17,6 +17,7 @@
 //  * Its ZIP reader refuses some containers other readers open (Tencent Docs exports, issue #141), saying only "source
 //    file could not be loaded": an Office Open XML / OpenDocument file is tried once more as a repacked copy.
 
+using Dilim.Engines.Pdf;
 using Dilim.Core.Conversion;
 using Dilim.Core.Formats;
 using Dilim.Engines.Infrastructure;
@@ -109,9 +110,14 @@ public sealed class LibreOfficeConverter : IConverter
         {
             progress?.Report(0.1);
             var input = step.From == "pdf" && step.To == "svg" ? FirstPage(step) : step.InputPath;
+            if (LinkedContent.Strip(input, step.From, step.WorkDirectory, step.OriginalSourcePath) is { } unlinked)
+            {
+                _logger.LogInformation("{File}: links to content outside the document were taken out of the copy for LibreOffice", step.InputPath);
+                input = unlinked;
+            }
             var filter = FilterFor(step.From, step.To, step.Preset.Document.PdfA, FormatRegistry.ExtensionOf(step.InputPath));
             var (produced, result) = await ConvertOnceAsync(soffice, slot, filter, step.WorkDirectory, input, progress, cancellationToken);
-            if (produced is null && Repack(step.InputPath, step.WorkDirectory) is { } repacked)
+            if (produced is null && Repack(input, step.WorkDirectory) is { } repacked)
             {
                 _logger.LogInformation("{File}: LibreOffice could not load it, trying again with the ZIP container repacked", step.InputPath);
                 (produced, _) = await ConvertOnceAsync(soffice, slot, filter, step.WorkDirectory, repacked, progress, cancellationToken);
@@ -176,6 +182,7 @@ public sealed class LibreOfficeConverter : IConverter
     /// </summary>
     private static string FirstPage(ConversionStep step)
     {
+        PdfPreflight.Check(step.InputPath);
         using var source = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
         if (pages.Count == 0)
@@ -261,6 +268,7 @@ public sealed class LibreOfficeConverter : IConverter
     {
         var profileDir = ProfileDirectory(slot);
         Directory.CreateDirectory(profileDir);
+        LibreOfficeProfile.Apply(profileDir);
         var args = new List<string>
         {
             "--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck", "--nofirststartwizard",

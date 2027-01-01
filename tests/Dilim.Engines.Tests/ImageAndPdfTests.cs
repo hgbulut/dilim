@@ -73,6 +73,20 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal([20u, 30u, 40u], again.Select(f => f.AnimationDelay));
     }
 
+    /// <summary>The raw pixels Dilim's own windows and the PDF tools ask for (the picture policy once refused BGRA).</summary>
+    [Theory]
+    [InlineData(ImageMagick.MagickFormat.Bgra, 16)]
+    [InlineData(ImageMagick.MagickFormat.Rgb, 12)]
+    [InlineData(ImageMagick.MagickFormat.Gray, 4)]
+    [InlineData(ImageMagick.MagickFormat.Cmyk, 16)]
+    public void The_picture_policy_allows_the_raw_pixels_Dilim_uses(ImageMagick.MagickFormat format, int bytes)
+    {
+        using var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Red, 2, 2) { Depth = 8 };
+        if (format == ImageMagick.MagickFormat.Cmyk)
+            image.ColorSpace = ImageMagick.ColorSpace.CMYK;
+        Assert.Equal(bytes, image.ToByteArray(format).Length);
+    }
+
     [Fact]
     public async Task Animated_gif_to_a_still_format_takes_the_first_frame()
     {

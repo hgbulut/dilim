@@ -31,6 +31,16 @@ public static class DilimTools
         TargetFormat = SameTarget,
     };
 
+    /// <summary>Tools for special cases: always on the back face (Tab), however few tools the front has.</summary>
+    private static readonly string[] BackOnly = ["permitSheets"];
+
+    /// <summary>What the tools pie shows first, and what Tab turns to: the first six tools, then the others.</summary>
+    public static (IReadOnlyList<Preset> Front, IReadOnlyList<Preset> Back) Faces(IReadOnlyList<Preset> tools)
+    {
+        var front = tools.Where(t => !BackOnly.Contains(t.ToolId)).Take(6).ToArray();
+        return (front, [.. tools.Except(front)]);
+    }
+
     private const string SameTarget = BuiltInData.SameAsSource;
 
     /// <param name="inTurkey">Whether to offer tools that follow Turkish rules (sheets of building permit projects).</param>

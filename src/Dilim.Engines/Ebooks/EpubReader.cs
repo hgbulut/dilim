@@ -2,6 +2,7 @@
 // chapter starts a new page), pictures from the package, title / authors / language / cover from the metadata.
 // Books with DRM (Adobe ADEPT, Apple FairPlay, ...) are refused; font obfuscation is not DRM and is fine.
 
+using Dilim.Engines.Infrastructure;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Dilim.Engines.Hwp.Hwpx;
@@ -69,8 +70,7 @@ internal static class EpubReader
         XDocument encryption;
         try
         {
-            using var stream = entry.Open();
-            encryption = XDocument.Load(stream);
+            encryption = BoundedXml.Part(entry);
         }
         catch (System.Xml.XmlException)
         {

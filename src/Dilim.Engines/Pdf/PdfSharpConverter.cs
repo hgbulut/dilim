@@ -258,6 +258,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IImageTransforme
     /// </summary>
     internal static PdfDocument OpenForChanges(string path)
     {
+        PdfPreflight.Check(path);
         try
         {
             return PdfReader.Open(path, PdfDocumentOpenMode.Modify);
@@ -275,6 +276,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IImageTransforme
     /// <summary>Opens a PDF; a password-protected one fails with the message the other PDF conversions give.</summary>
     internal static PdfDocument Open(string path, PdfDocumentOpenMode mode)
     {
+        PdfPreflight.Check(path);
         try
         {
             return PdfReader.Open(path, mode);

@@ -8,6 +8,7 @@
 // Office Open XML / OWPML / OpenDocument / EPUB package as they are (markup is ASCII, so any match is text), a text
 // file decoded like the plain text reader does (character references of HTML and RTF included).
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -74,6 +75,72 @@ internal static partial class ComplexScripts
         (0x11000, 0x11FFF, "Brahmic"),
     ];
 
+    /// <summary>
+    /// The code point ranges rhwp's width tables are generated for (src/tools/font_metric_gen.rs, rhwp#8143):
+    /// ASCII, Latin-1, general punctuation, math, CJK symbols, Hangul jamo and syllables, and the fullwidth
+    /// forms. A rhwp release that measures more is a one-line edit here.
+    /// </summary>
+    private static readonly (int Start, int End)[] MeasuredRanges =
+    [
+        (0x0020, 0x007E),
+        (0x00A0, 0x00FF),
+        (0x2000, 0x206F),
+        (0x2200, 0x22FF),
+        (0x3000, 0x303F),
+        (0x3130, 0x318F),
+        (0xAC00, 0xD7A3),
+        (0xFF00, 0xFF5E),
+    ];
+
+    /// <summary>Blocks rhwp does not measure but lays out at a full em, which is right for them (rhwp#8143).</summary>
+    private static readonly (int Start, int End)[] FullWidthCjk =
+    [
+        (0x1100, 0x11FF),
+        (0x2E80, 0x2FDF),
+        (0x3000, 0x303F),
+        (0x3040, 0x30FF),
+        (0x3100, 0x312F),
+        (0x3130, 0x318F),
+        (0x31A0, 0x31FF),
+        (0x3200, 0x33FF),
+        (0x3400, 0x4DBF),
+        (0x4E00, 0x9FFF),
+        (0xA960, 0xA97F),
+        (0xAC00, 0xD7FF),
+        (0xF900, 0xFAFF),
+        (0xFF00, 0xFFEF),
+        (0x20000, 0x3FFFF),
+    ];
+
+    /// <summary>
+    /// Variation selectors: zero-width, default-ignorable marks (Mn) that only pick the glyph variant of the
+    /// letter they follow — an emoji's text or picture form, a Mongolian letter's shape, an ideograph's
+    /// registered variant. They carry no width of their own, so they must not reroute a measured document.
+    /// </summary>
+    private static readonly (int Start, int End)[] VariationSelectors =
+    [
+        (0x180B, 0x180D),
+        (0xFE00, 0xFE0F),
+        (0xE0100, 0xE01EF),
+    ];
+
+    /// <summary>Coarse names for the log line, by first code point like <see cref="Blocks"/>; else "U+XXXX".</summary>
+    private static readonly (int Start, int End, string Name)[] UnmeasuredNames =
+    [
+        (0x0100, 0x024F, "Latin Extended"),
+        (0x0250, 0x02AF, "IPA"),
+        (0x0300, 0x036F, "combining marks"),
+        (0x0370, 0x03FF, "Greek"),
+        (0x0400, 0x052F, "Cyrillic"),
+        (0x0530, 0x058F, "Armenian"),
+        (0x10A0, 0x10FF, "Georgian"),
+        (0x1C80, 0x1C8F, "Cyrillic"),
+        (0x1E00, 0x1EFF, "Latin Extended"),
+        (0x1F00, 0x1FFF, "Greek"),
+        (0x2DE0, 0x2DFF, "Cyrillic"),
+        (0xA640, 0xA69F, "Cyrillic"),
+    ];
+
     /// <summary>The script of <paramref name="codePoint"/> when it needs shaping ("Arabic", "Gujarati"), else null.</summary>
     public static string? ScriptOf(int codePoint)
     {
@@ -88,6 +155,56 @@ internal static partial class ComplexScripts
                 return name;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The script of <paramref name="codePoint"/> when rhwp draws it but has no width for it ("Cyrillic"), else
+    /// null: a letter or combining mark outside <see cref="MeasuredRanges"/> — decomposed e + ´ is drawn at the
+    /// same half-em — that is no full-width CJK rhwp estimates at an em (<see cref="FullWidthCjk"/>) and no
+    /// shaping script (that is the other scan's job). The name only reaches the log;
+    /// <see cref="UnmeasuredNames"/> is intentionally coarse.
+    /// </summary>
+    private static string? UnmeasuredScriptOf(int codePoint)
+    {
+        if (codePoint is < 0 or > 0x10FFFF // a reference can name a value outside Unicode
+            || Inside(VariationSelectors, codePoint)
+            || CharUnicodeInfo.GetUnicodeCategory(codePoint)
+                is not (UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter
+                    or UnicodeCategory.TitlecaseLetter or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter
+                    or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark)
+            || Inside(MeasuredRanges, codePoint)
+            || Inside(FullWidthCjk, codePoint)
+            || ScriptOf(codePoint) is not null)
+            return null;
+        foreach (var (start, end, name) in UnmeasuredNames)
+        {
+            if (codePoint < start)
+                break;
+            if (codePoint <= end)
+                return name;
+        }
+        return $"U+{codePoint:X4}";
+    }
+
+    /// <summary>
+    /// True for a letter rhwp draws but has no width for (Cyrillic, Greek, Latin Extended, Armenian, Georgian, ...),
+    /// which it lays out at a fixed half-em (rhwp#8143). RhwpInput gives such letters letter spacing up to their real
+    /// width, so a document that has to go through rhwp (no LibreOffice installed) no longer comes out with its
+    /// letters on top of each other.
+    /// </summary>
+    public static bool IsUnmeasuredLetter(int codePoint) => UnmeasuredScriptOf(codePoint) is not null;
+
+    /// <summary>True when <paramref name="codePoint"/> is inside one of the sorted <paramref name="ranges"/>.</summary>
+    private static bool Inside((int Start, int End)[] ranges, int codePoint)
+    {
+        foreach (var (start, end) in ranges)
+        {
+            if (codePoint < start)
+                return false;
+            if (codePoint <= end)
+                return true;
+        }
+        return false;
     }
 
     public static bool IsComplex(int codePoint) => ScriptOf(codePoint) is not null;
@@ -246,6 +363,8 @@ internal static partial class ComplexScripts
     {
         using var zip = ZipFile.OpenRead(path);
         var buffer = new char[64 * 1024];
+        // The scan runs before a reader has looked at the file: past the readers' limit it stops, and the reader refuses it.
+        var left = BoundedXml.MaxPackageBytes;
         foreach (var entry in zip.Entries)
         {
             if (!IsContentPart(entry.FullName, format))
@@ -254,6 +373,8 @@ internal static partial class ComplexScripts
             int read;
             while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
             {
+                if ((left -= read) < 0)
+                    return null;
                 // A surrogate pair cut at the end of the buffer only hides a supplementary-plane letter there.
                 if (Find(buffer.AsSpan(0, read)) is { } script)
                     return script;

@@ -59,9 +59,9 @@ internal sealed class ModelPane : PreviewPane
         Tools =
         [
             _edges,
-            IconButton("PlanView", loc["preview.top_view"], () => Look(0, 1.5707f), 17),
-            IconButton("FrontView", loc["preview.front_view"], () => Look(0, 0), 17),
-            IconButton("Cube", loc["preview.whole_model"], Fit, 17),
+            IconButton("CubeTop", loc["preview.top_view"], () => Look(0, 1.5707f), 17),
+            IconButton("CubeFront", loc["preview.front_view"], () => Look(0, 0), 17),
+            IconButton("FitAll", loc["preview.whole_model"], Fit, 17),
         ];
         Details = string.Join("  ·  ", new[]
         {

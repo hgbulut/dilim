@@ -25,7 +25,7 @@ public class PreviewTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "dilim-preview", Guid.NewGuid().ToString("N")[..8]);
 
-    static PreviewTests() { PreviewFactory.Silent = true; ModelPane.NoCard = true; }
+    static PreviewTests() { PreviewFactory.Silent = true; HtmlPane.NoWeb = true; ModelPane.NoCard = true; }
 
     private static string Temp(string name)
     {
@@ -302,6 +302,32 @@ public class PreviewTests
         Assert.Contains(pane.Editor.TextArea.TextView.LineTransformers, t => t is AvaloniaEdit.Highlighting.HighlightingColorizer);
         var window = Show(pane, Temp(name), 60); // colours are applied while it is drawn
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_web_page_opens_as_a_page_and_one_button_shows_its_code()
+    {
+        var path = Temp("sayfa.html");
+        File.WriteAllText(path, "<!doctype html><html><body><h1>Başlık</h1><p>Yazı</p></body></html>");
+        var pane = Assert.IsType<HtmlPane>(Open(path));
+        var window = Show(pane, path);
+        try
+        {
+            Assert.False(pane.ShowsCode);
+            pane.SwitchAsync();
+            Run(300);
+            Assert.True(pane.ShowsCode);
+            Assert.Contains("<h1>Başlık</h1>", pane.Children.OfType<TextPane>().Single().Editor.Text);
+            pane.SwitchAsync();
+            Run(50);
+            Assert.False(pane.ShowsCode);
+            Assert.Single(pane.Children, c => c.IsVisible);
+        }
+        finally
+        {
+            window.Clear();
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

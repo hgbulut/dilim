@@ -33,6 +33,11 @@
     <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="SharpHook" />
+    <!-- Web pages in the preview. Only the engine's own library: its build files would add WPF and Windows Forms. -->
+    <PackageReference Include="Microsoft.Web.WebView2" ExcludeAssets="compile;runtime;build;buildTransitive" GeneratePathProperty="true" />
+    <Reference Include="Microsoft.Web.WebView2.Core">
+      <HintPath>$(PkgMicrosoft_Web_WebView2)\lib_manual\netcoreapp3.0\Microsoft.Web.WebView2.Core.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
@@ -58,6 +63,10 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>RepositoryUrl</_Parameter1>
       <_Parameter2>$(DilimRepositoryUrl)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(DilimUpdateKey)' != ''">
+      <_Parameter1>UpdateKey</_Parameter1>
+      <_Parameter2>$(DilimUpdateKey)</_Parameter2>
     </AssemblyAttribute>
     <!-- Published builds (installer, portable zip) set -p:DilimRelease=true: only they register Explorer and startup
          entries (UpdateService.IsReleaseBuild), so running from source leaves the user's system alone. -->

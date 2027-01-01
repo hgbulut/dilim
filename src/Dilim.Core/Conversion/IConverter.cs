@@ -106,6 +106,7 @@ public interface IOutputAllocator
 /// The step takes a <see cref="ConversionEdge.MotionPhoto"/> edge: the video of the Live / Motion Photo becomes the
 /// output, not its still picture.
 /// </param>
+/// <param name="OriginalSourcePath">The user's original input, before any intermediate conversion steps.</param>
 public sealed record ConversionStep(
     string InputPath,
     string From,
@@ -115,7 +116,8 @@ public sealed record ConversionStep(
     string WorkDirectory,
     bool FrameSequence = false,
     Action<string>? Notice = null,
-    bool MotionPhoto = false);
+    bool MotionPhoto = false,
+    string? OriginalSourcePath = null);
 
 /// <summary>
 /// A conversion engine (ImageMagick, LibreOffice, rhwp, ...).
